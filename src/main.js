@@ -188,11 +188,14 @@ function updateHand(dt) {
 const _c1 = v3(), _c2 = v3(), _a = v3(), _b = v3(), _oa = v3(), _ob = v3();
 function assistDepth(b, f, r, dt) {
   if (hand.y > 0.45) return;
+  // こすっている最中は奥行きを動かさない（熱が一点に溜まるように）
+  if (world.contacts.some(c => c.other)) return;
   let best = null;
   const flat = (o, p) => { o.x = p.x; o.y = 0; o.z = p.z; return o; };
   flat(_a, b.a); flat(_b, b.b);
   for (const o of world.bodies) {
-    if (o === b || o.submerged > 0.5) continue;
+    // 寄せる先は棒や石のように重さのある物だけ（枯れ葉には寄せない）
+    if (o === b || o.submerged > 0.5 || o.mass < 0.1) continue;
     closestSegSeg(_a, _b, flat(_oa, o.a), flat(_ob, o.b), _c1, _c2);
     const dx = _c2.x - _c1.x, dz = _c2.z - _c1.z;
     const side = Math.abs(dx * r.x + dz * r.z);

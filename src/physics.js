@@ -8,7 +8,7 @@ export const GRAVITY = 9.8;
 
 // 誇張係数（現実の物理式に掛ける倍率）。プロトタイプで手触りを見ながら調整する。
 export const TUNING = {
-  frictionHeat: 22.0,   // 摩擦熱の誇張
+  frictionHeat: 36.0,   // 摩擦熱の誇張
   pressForce: 10,      // 指で押し込んだときの押し付け力（押し込み量 1.0 あたり）
   pressDepth: 0.10,    // この深さ（m）まで押し込むと押し付け力が最大
   maxRubSpeed: 6,      // 摩擦熱の計算に使う速度の上限（m/s）
