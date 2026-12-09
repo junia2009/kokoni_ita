@@ -25,7 +25,7 @@ python3 -m http.server 8000
 # http://localhost:8000 を開く
 ```
 
-GitHub Pages：リポジトリの Settings → Pages で、配信元ブランチとルート（`/`）を選ぶ。
+GitHub Pages：`main` に push すると GitHub Actions（`.github/workflows/pages.yml`）が自動で公開する（Settings → Pages の Source は「GitHub Actions」）。
 
 ## 構成
 
