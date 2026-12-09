@@ -335,12 +335,14 @@ export class BodyView {
     const gh = groundHeight(b.pos.x, b.pos.z);
     const sh = this.shadow;
     const hgt = Math.max(0, b.pos.y - gh);
-    const fade = Math.max(0, 1 - hgt / 2.5);
+    // 持っている物の影は濃く：奥行きの手がかりになる
+    const fade = b.held ? 1 : Math.max(0, 1 - hgt / 2.5);
     sh.visible = fade > 0.02 && b.submerged === 0 && b.matName !== 'leaf';
     sh.position.set(b.pos.x, gh + 0.012, b.pos.z);
     sh.rotation.set(-Math.PI / 2, 0, -b.yaw);
-    sh.scale.set(b.length + b.radius * 4 + hgt * 0.3, b.radius * 4 + hgt * 0.3, 1);
-    sh.material.opacity = fade;
+    const spread = b.held ? hgt * 0.1 : hgt * 0.3;
+    sh.scale.set(b.length + b.radius * 4 + spread, b.radius * (b.held ? 3 : 4) + spread, 1);
+    sh.material.opacity = b.held ? 1.6 : fade;
   }
 }
 

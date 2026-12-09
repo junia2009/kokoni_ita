@@ -49,37 +49,43 @@ addBody({ mat: 'stone', radius: 0.11, pos: v3(1.4, 0.1, 1.9) });
 addBody({ mat: 'stone', radius: 0.09, pos: v3(-1.3, 0.1, 0.6) });
 
 // ---------- カメラ ----------
-const cam = { yaw: 0, pitch: 0.32, dist: 3.6, pivot: new THREE.Vector3(0, 1.2, 2.6), holdBlend: 0 };
+const cam = { yaw: 0, yawTarget: 0, pitch: 0.32, pitchTarget: 0.32, dist: 3.6, pivot: new THREE.Vector3(0, 1.2, 2.6), holdBlend: 0 };
 const forward = () => new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
 const right = () => new THREE.Vector3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
 
 function updateCamera(dt) {
+  // 指の動きをそのまま当てず、少しなめらかに追う
+  const k = 1 - Math.exp(-16 * dt);
+  if (!hand.body) {
+    cam.yaw += (cam.yawTarget - cam.yaw) * k;
+    cam.pitch += (cam.pitchTarget - cam.pitch) * k;
+  }
   const holding = !!hand.body;
-  cam.holdBlend += ((holding ? 1 : 0) - cam.holdBlend) * (1 - Math.exp(-4 * dt));
-  const hb = cam.holdBlend;
-  const f = forward(), r = right();
-  // 持っている間は、肩越しに手元を見下ろす
+  // 持った・放したときの視点の変化は、ゆっくり
+  cam.holdBlend += ((holding ? 1 : 0) - cam.holdBlend) * (1 - Math.exp(-2.5 * dt));
+  const hb = cam.holdBlend * cam.holdBlend * (3 - 2 * cam.holdBlend);
+  const f = forward();
+  // 持っている間は、真後ろのまま手元へ寄って少し見下ろす（体は半透明にして手元を隠さない）
   const pivotTarget = player.pos.clone()
-    .add(new THREE.Vector3(0, 1.15 - 0.95 * hb, 0))
-    .addScaledVector(f, HAND_DIST * hb)
-    .addScaledVector(r, 0.05 * hb);
-  cam.pivot.lerp(pivotTarget, 1 - Math.exp(-10 * dt));
-  const pitch = cam.pitch * (1 - hb) + 0.92 * hb;
-  const dist = cam.dist * (1 - hb) + 2.7 * hb;
+    .add(new THREE.Vector3(0, 1.15 - 0.85 * hb, 0))
+    .addScaledVector(f, hand.depth * hb);
+  cam.pivot.lerp(pivotTarget, 1 - Math.exp(-8 * dt));
+  const pitch = cam.pitch * (1 - hb) + 1.08 * hb;
+  const dist = cam.dist * (1 - hb) + 2.4 * hb;
   const p = cam.pivot.clone()
     .addScaledVector(f, -dist * Math.cos(pitch))
-    .addScaledVector(r, 0.85 * hb)
     .add(new THREE.Vector3(0, dist * Math.sin(pitch), 0));
   const gmin = Math.max(groundHeight(p.x, p.z), SEA_LEVEL) + 0.25;
   if (p.y < gmin) p.y = gmin;
   camera.position.copy(p);
   camera.lookAt(cam.pivot);
+  player.setFade(1 - 0.6 * hb);
 }
 
 // ---------- 手 ----------
 // 手は指に追従するただの物体。キャラの前にある「カメラと向き合う面」の上を動く。
 const HAND_DIST = 0.7;
-const hand = { body: null, x: 0, y: 0.5, blend: 1, start: new THREE.Vector3(), yawOff: 0, yawFrom: 0, pos: new THREE.Vector3() };
+const hand = { body: null, x: 0, y: 0.5, depth: HAND_DIST, blend: 1, start: new THREE.Vector3(), yawOff: 0, yawFrom: 0, pos: new THREE.Vector3() };
 let pointerMode = 'none'; // 'hand' | 'camera' | 'none'
 let touchInput = false;
 
@@ -113,6 +119,7 @@ function grab(b, t) {
   hand.y = THREE.MathUtils.clamp(p.y - player.pos.y + 0.05, -0.1, 1.7);
   hand.start.set(p.x, p.y, p.z);
   hand.blend = 0;
+  hand.depth = HAND_DIST;
   const r = right();
   hand.yawOff = (Math.cos(b.yaw) * r.x + Math.sin(b.yaw) * r.z) >= 0 ? 0 : Math.PI;
   hand.yawFrom = b.yaw;
@@ -143,8 +150,10 @@ const input = new Input(canvas, {
       hand.x = THREE.MathUtils.clamp(hand.x + dx * k, -0.75, 0.75);
       hand.y = THREE.MathUtils.clamp(hand.y - dy * k, -0.15, 1.7);
     } else if (pointerMode === 'camera') {
-      cam.yaw -= dx * 0.006;
-      cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.004, -0.15, 1.2);
+      // 画面の大きさに合わせる：横いっぱいなぞると約半周
+      const s = Math.min(window.innerWidth, window.innerHeight * 2);
+      cam.yawTarget -= dx / s * 3.2;
+      cam.pitchTarget = THREE.MathUtils.clamp(cam.pitchTarget + dy / window.innerHeight * 1.4, -0.05, 1.0);
     }
   },
   onUp() {
@@ -158,7 +167,8 @@ function updateHand(dt) {
   if (!b) return null;
   const f = forward(), r = right();
   // 手が地面より下に行きすぎないように（押し込める深さには限りがある）
-  const base = player.pos.clone().addScaledVector(f, HAND_DIST).addScaledVector(r, hand.x);
+  if (hand.blend >= 1) assistDepth(b, f, r, dt);
+  const base = player.pos.clone().addScaledVector(f, hand.depth).addScaledVector(r, hand.x);
   base.y = 0;
   const gy = groundHeight(base.x, base.z) - player.pos.y;
   if (hand.y < gy - 0.15) hand.y = gy - 0.15;
@@ -171,6 +181,28 @@ function updateHand(dt) {
   let dA = ((yawTo - hand.yawFrom + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   world.hand.yaw = hand.yawFrom + dA * e;
   return hand.pos;
+}
+
+// 手を下ろしている間は、真下あたりにある物の奥行きへ手をそっと寄せる。
+// 指は 2D なので奥行きを合わせにくい。合わせる手間だけを肩代わりし、こするのはプレイヤー。
+const _c1 = v3(), _c2 = v3(), _a = v3(), _b = v3(), _oa = v3(), _ob = v3();
+function assistDepth(b, f, r, dt) {
+  if (hand.y > 0.45) return;
+  let best = null;
+  const flat = (o, p) => { o.x = p.x; o.y = 0; o.z = p.z; return o; };
+  flat(_a, b.a); flat(_b, b.b);
+  for (const o of world.bodies) {
+    if (o === b || o.submerged > 0.5) continue;
+    closestSegSeg(_a, _b, flat(_oa, o.a), flat(_ob, o.b), _c1, _c2);
+    const dx = _c2.x - _c1.x, dz = _c2.z - _c1.z;
+    const side = Math.abs(dx * r.x + dz * r.z);
+    const d = dx * f.x + dz * f.z;
+    if (side > 0.06 || Math.abs(d) > 0.45) continue;
+    if (!best || Math.abs(d) < Math.abs(best)) best = d;
+  }
+  if (best === null) return;
+  const target = THREE.MathUtils.clamp(hand.depth + best, 0.35, 1.25);
+  hand.depth += (target - hand.depth) * (1 - Math.exp(-7 * dt));
 }
 
 // 持っている所が熱すぎたら、思わず手を放す

@@ -25,6 +25,7 @@ export class Player {
     this.skin = lam('#eac6a5');
     const hair = lam('#4a3a2e');
     const pants = lam('#8c7a64');
+    this.mats = [this.cloth, this.skin, hair, pants];
 
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.55, 6), this.cloth);
     torso.position.y = 0.98;
@@ -78,6 +79,18 @@ export class Player {
     // 上昇気流も等しく受ける（人は重く面積が小さいので、ふつうの焚き火では浮かない）
     const up = TUNING.updraft * Math.max(0, d) * (this.area / this.mass) * GRAVITY;
     return up;
+  }
+
+  // 手元を見るときは体を半透明にする
+  setFade(a) {
+    if (Math.abs(a - (this.fade ?? 1)) < 0.005) return;
+    this.fade = a;
+    for (const m of this.mats) {
+      const t = a < 0.99;
+      if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; }
+      m.opacity = a;
+      m.depthWrite = !t;
+    }
   }
 
   ouch(sound, awayX = 0, awayZ = 0) {
