@@ -1,13 +1,17 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
-  width: 100%; height: 100%; overflow: hidden;
+  width: 100%; height: 100%; height: 100dvh; overflow: hidden;
   background: #e9d6bd;
   touch-action: none;
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#view {
+  position: fixed; left: 0; top: 0; display: block;
+  width: 100vw; height: 100vh;
+  height: 100dvh; /* アドレスバーの出し入れに追従 */
+}
 
 #title {
   position: fixed; inset: 0;

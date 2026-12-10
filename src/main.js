@@ -91,7 +91,8 @@ let touchInput = false;
 
 const raycaster = new THREE.Raycaster();
 function pick(sx, sy) {
-  const ndc = new THREE.Vector2((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1);
+  const rect = canvas.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((sx - rect.left) / rect.width) * 2 - 1, -((sy - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const o = raycaster.ray.origin, d = raycaster.ray.direction;
   const far = v3(o.x + d.x * 30, o.y + d.y * 30, o.z + d.z * 30);
@@ -145,15 +146,15 @@ const input = new Input(canvas, {
     if (pointerMode === 'hand' && hand.body) {
       // 画面上の指の移動量を、手のある面の上の距離に換算する
       const d = camera.position.distanceTo(hand.pos) || 2.5;
-      const perPx = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / window.innerHeight;
+      const perPx = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / view.h;
       const k = perPx * (touchInput ? 1.5 : 1.0);
       hand.x = THREE.MathUtils.clamp(hand.x + dx * k, -0.75, 0.75);
       hand.y = THREE.MathUtils.clamp(hand.y - dy * k, -0.15, 1.7);
     } else if (pointerMode === 'camera') {
       // 画面の大きさに合わせる：横いっぱいなぞると約半周
-      const s = Math.min(window.innerWidth, window.innerHeight * 2);
+      const s = Math.min(view.w, view.h * 2);
       cam.yawTarget -= dx / s * 3.2;
-      cam.pitchTarget = THREE.MathUtils.clamp(cam.pitchTarget + dy / window.innerHeight * 1.4, -0.05, 1.0);
+      cam.pitchTarget = THREE.MathUtils.clamp(cam.pitchTarget + dy / view.h * 1.4, -0.05, 1.0);
     }
   },
   onUp() {
@@ -222,20 +223,28 @@ function checkHandBurn() {
 }
 
 // ---------- ループ ----------
+// 画面の大きさ：スマホではアドレスバーの出し入れで変わるのに resize が来ないことがある。
+// そこで毎フレーム、実際に表示されているキャンバスの大きさを測って合わせる。
+const view = { w: 0, h: 0 };
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (w === view.w && h === view.h) return;
+  if (!w || !h) return;
+  view.w = w; view.h = h;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   fx.setScale(renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
 }
 window.addEventListener('resize', resize);
+window.visualViewport?.addEventListener('resize', resize);
 resize();
 
 const clock = new THREE.Clock();
 let time = 0;
 const lightPos = new THREE.Vector3();
 function frame() {
+  resize();
   const dt = Math.min(clock.getDelta(), 1 / 20);
   time += dt;
 
