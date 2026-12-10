@@ -277,7 +277,13 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 1 / 20);
   time += dt;
 
-  const move = started ? input.read() : { x: 0, y: 0 };
+  let move = started ? input.read() : { x: 0, y: 0 };
+  if (hand.body) {
+    // 持っている間は右手がふさがるので、左の左右で体ごと向きを変える（前後はそのまま歩く）
+    cam.yaw -= move.x * 1.9 * dt;
+    cam.yawTarget = cam.yaw;
+    move = { x: 0, y: move.y };
+  }
   const handPos = updateHand(dt);
   player.update(dt, move, cam.yaw, handPos, started ? sound : null);
   updateHand(0);
