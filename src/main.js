@@ -89,7 +89,10 @@ function updateCamera(dt) {
 // ---------- 手 ----------
 // 手は指に追従するただの物体。キャラの前の「地面と平行な面」の上を動く（指の上下＝奥と手前）。
 // 高さは決めない。持った物は下にある物に載り、自分の重さで押し付けられる。
-const HOLD_PRESS = 0.05; // 重さで沈み込む深さ（押し付け力の誇張）
+const HOLD_PRESS = 0.05;
+// 指を上へ動かし続けると、手は奥へ伸び、伸びきったら上がる（腕を前に伸ばしてから上げる弧）
+const REACH = 1.15;     // 手が届く奥行き
+const LIFT_MAX = 1.6;   // 伸びきってから上げられる高さ // 重さで沈み込む深さ（押し付け力の誇張）
 const hand = { body: null, x: 0, z: 0.7, y: 0.5, blend: 1, start: new THREE.Vector3(), yawOff: 0, yawFrom: 0, pos: new THREE.Vector3() };
 let pointerMode = 'none'; // 'hand' | 'camera' | 'none'
 let touchInput = false;
@@ -122,7 +125,7 @@ function grab(b, t) {
   const p = v3(); b.segPos(b.segIndex(t), p);
   const rel = new THREE.Vector3(p.x - player.pos.x, 0, p.z - player.pos.z);
   hand.x = THREE.MathUtils.clamp(rel.dot(right()), -0.8, 0.8);
-  hand.z = THREE.MathUtils.clamp(rel.dot(forward()), 0.3, 1.25);
+  hand.z = THREE.MathUtils.clamp(rel.dot(forward()), 0.3, REACH);
   hand.y = p.y;
   hand.start.set(p.x, p.y, p.z);
   hand.blend = 0;
@@ -160,7 +163,9 @@ const input = new Input(canvas, {
       // 指の移動量を、地面と平行な面の上の距離に換算する。
       // スマホの狭い画面でも届くように、画面の大きさに対して大きめに動かす
       hand.x = THREE.MathUtils.clamp(hand.x + dx * 2.3 / view.w, -0.8, 0.8);
-      hand.z = THREE.MathUtils.clamp(hand.z - dy * 1.4 / view.h, 0.3, 1.25);
+      // 手前〜奥は 1.4、上げ下げはそれより大きめに
+      const k = (hand.z > REACH || (hand.z >= REACH && dy < 0)) ? 2.2 : 1.4;
+      hand.z = THREE.MathUtils.clamp(hand.z - dy * k / view.h, 0.3, REACH + LIFT_MAX);
     } else if (pointerMode === 'camera') {
       // 画面の大きさに合わせる：横いっぱいなぞると約半周
       const s = Math.min(view.w, view.h * 2);
@@ -210,14 +215,15 @@ function updateHand(dt) {
   const b = hand.body;
   if (!b) return null;
   const f = forward(), r = right();
-  const base = player.pos.clone().addScaledVector(f, hand.z).addScaledVector(r, hand.x);
+  const depth = Math.min(hand.z, REACH), lift = Math.max(0, hand.z - REACH);
+  const base = player.pos.clone().addScaledVector(f, depth).addScaledVector(r, hand.x);
   const yawTo = -cam.yaw + hand.yawOff;
   hand.blend = Math.min(1, hand.blend + dt / 0.22);
   const e = hand.blend * hand.blend * (3 - 2 * hand.blend);
   let dA = ((yawTo - hand.yawFrom + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   world.hand.yaw = hand.yawFrom + dA * e;
   // 高さ：上がるときはすぐ、下がるときはゆっくり（物の上を引きずらず、乗り越える）
-  const rest = restHeight(b, base.x, base.z, world.hand.yaw);
+  const rest = restHeight(b, base.x, base.z, world.hand.yaw) + (lift > 0 ? HOLD_PRESS + lift : 0);
   if (rest > hand.y) hand.y += (rest - hand.y) * Math.min(1, dt * 30);
   else hand.y = Math.max(rest, hand.y - 2.5 * dt);
   base.y = hand.y;
