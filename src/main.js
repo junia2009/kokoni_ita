@@ -5,7 +5,7 @@ import { buildEnvironment, BodyView, groundHeight, SEA_LEVEL, STUMP } from './wo
 import { Effects } from './fx.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
-import { Player } from './player.js';
+import { Player, BODY_SCALE } from './player.js';
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -51,7 +51,7 @@ addBody({ mat: 'stone', radius: 0.11, pos: v3(1.4, 0.1, 1.9) });
 addBody({ mat: 'stone', radius: 0.09, pos: v3(-1.3, 0.1, 0.6) });
 
 // ---------- カメラ ----------
-const cam = { yaw: 0, yawTarget: 0, pitch: 0.32, pitchTarget: 0.32, dist: 3.6, pivot: new THREE.Vector3(0, 1.2, 2.6), holdBlend: 0, handSmooth: new THREE.Vector3() };
+const cam = { yaw: 0, yawTarget: 0, pitch: 0.32, pitchTarget: 0.32, dist: 2.9, pivot: new THREE.Vector3(0, 1.2, 2.6), holdBlend: 0, handSmooth: new THREE.Vector3() };
 const forward = () => new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
 const right = () => new THREE.Vector3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
 
@@ -72,10 +72,10 @@ function updateCamera(dt) {
   // 手の位置をゆっくり追う（こする往復で視点が揺れないように）。
   // カメラは手の真後ろに来るので、体の横で作業すれば体に隠れない
   if (holding) cam.handSmooth.lerp(hand.pos, 1 - Math.exp(-1.8 * dt));
-  const pivotTarget = player.pos.clone().add(new THREE.Vector3(0, 1.15, 0)).lerp(cam.handSmooth.clone().add(new THREE.Vector3(0, 0.1, 0)), hb);
+  const pivotTarget = player.pos.clone().add(new THREE.Vector3(0, 1.15 * BODY_SCALE, 0)).lerp(cam.handSmooth.clone().add(new THREE.Vector3(0, 0.1, 0)), hb);
   cam.pivot.lerp(pivotTarget, 1 - Math.exp(-8 * dt));
   const pitch = cam.pitch * (1 - hb) + 0.8 * hb;
-  const dist = cam.dist * (1 - hb) + 1.9 * hb;
+  const dist = cam.dist * (1 - hb) + 1.6 * hb;
   const p = cam.pivot.clone()
     .addScaledVector(f, -dist * Math.cos(pitch))
     .add(new THREE.Vector3(0, dist * Math.sin(pitch), 0));
@@ -89,10 +89,10 @@ function updateCamera(dt) {
 // ---------- 手 ----------
 // 手は指に追従するただの物体。キャラの前の「地面と平行な面」の上を動く（指の上下＝奥と手前）。
 // 高さは決めない。持った物は下にある物に載り、自分の重さで押し付けられる。
-const HOLD_PRESS = 0.05;
+const HOLD_PRESS = 0.05; // 重さで沈み込む深さ（押し付け力の誇張）
 // 指を上へ動かし続けると、手は奥へ伸び、伸びきったら上がる（腕を前に伸ばしてから上げる弧）
-const REACH = 1.15;     // 手が届く奥行き
-const LIFT_MAX = 1.6;   // 伸びきってから上げられる高さ // 重さで沈み込む深さ（押し付け力の誇張）
+const REACH = 0.95;     // 手が届く奥行き
+const LIFT_MAX = 1.25;  // 伸びきってから上げられる高さ
 const hand = { body: null, x: 0, z: 0.7, y: 0.5, blend: 1, start: new THREE.Vector3(), yawOff: 0, yawFrom: 0, pos: new THREE.Vector3() };
 let pointerMode = 'none'; // 'hand' | 'camera' | 'none'
 let touchInput = false;

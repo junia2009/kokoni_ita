@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { AMBIENT, heightFalloff, TUNING, GRAVITY } from './physics.js';
 import { terrainHeight as groundHeight, SEA_LEVEL, makeBlobShadow, STUMP } from './world.js';
 
+// 体の大きさ（子どもくらい）。物との対比で、棒や作業台が大きく見えるように
+export const BODY_SCALE = 0.75;
+
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 
 export class Player {
@@ -53,9 +56,10 @@ export class Player {
     };
     // 顔は +z。キャラの右手はローカル -x 側
     this.armL = arm(1); this.armR = arm(-1);
+    g.scale.setScalar(BODY_SCALE);
     scene.add(g);
     this.shadow = makeBlobShadow();
-    this.shadow.scale.set(0.8, 0.8, 1);
+    this.shadow.scale.set(0.8 * BODY_SCALE, 0.8 * BODY_SCALE, 1);
     scene.add(this.shadow);
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion();
   }
@@ -123,7 +127,7 @@ export class Player {
     // 切り株にはぶつかる
     {
       const dx = this.pos.x - STUMP.x, dz = this.pos.z - STUMP.z;
-      const d = Math.hypot(dx, dz), minD = STUMP.r + 0.25;
+      const d = Math.hypot(dx, dz), minD = STUMP.r + 0.25 * BODY_SCALE;
       if (d < minD && d > 1e-5) { this.pos.x = STUMP.x + dx / d * minD; this.pos.z = STUMP.z + dz / d * minD; }
     }
 
@@ -142,7 +146,7 @@ export class Player {
       t = Math.max(0, Math.min(1, t));
       const cx = b.a.x + ax * t, cz = b.a.z + az * t;
       let dx = cx - this.pos.x, dz = cz - this.pos.z;
-      const d = Math.hypot(dx, dz), minD = 0.22 + b.radius;
+      const d = Math.hypot(dx, dz), minD = 0.22 * BODY_SCALE + b.radius;
       if (d < minD && d > 1e-5) {
         const p = minD - d;
         b.pos.x += dx / d * p; b.pos.z += dz / d * p;
@@ -167,12 +171,12 @@ export class Player {
     const sw = Math.sin(this.walkPhase) * Math.min(1, sp / 2) * 0.6;
     this.legL.rotation.x = sw; this.legR.rotation.x = -sw;
     this.armL.p.rotation.set(-sw * 0.8, 0, -0.08);
-    G.position.y += Math.abs(Math.cos(this.walkPhase)) * Math.min(1, sp / 2) * 0.04;
+    G.position.y += Math.abs(Math.cos(this.walkPhase)) * Math.min(1, sp / 2) * 0.04 * BODY_SCALE;
 
     // 右手：持っている間は手の位置へ伸ばす
     if (hand) {
       G.updateMatrixWorld();
-      const local = this._v.copy(hand).sub(G.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.facing);
+      const local = this._v.copy(hand).sub(G.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.facing).divideScalar(BODY_SCALE);
       const sh = this.armR.p.position;
       const dir = local.clone().sub(sh);
       const L = dir.length();
