@@ -223,7 +223,7 @@ export class Player {
     const squash = Math.cos(ph * 2) * 0.05 * walk + breathe;
     rig.scale.set(1 - squash * 0.6, 1 + squash, 1 - squash * 0.6);
     rig.position.y = 0.26 + Math.abs(Math.cos(ph)) * 0.05 * walk;
-    this.armL.p.rotation.set(-sw * 0.9, 0, -0.35 - 0.15 * walk);
+    this.armL.p.rotation.set(-sw * 0.9, 0, 0.35 + 0.15 * walk);
 
     // まばたき
     this.blink -= dt;
@@ -243,12 +243,13 @@ export class Player {
       // 揺れの分を打ち消して、手が目標に向かうように
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
       this.armR.p.quaternion.copy(rig.quaternion.clone().invert().multiply(q));
-      const s = Math.min(2.2, Math.max(0.6, L / ARM_LEN));
-      this.armR.m.scale.y = s; this.armR.m.position.y = -0.15 * s;
+      const s = Math.min(4.5, Math.max(0.6, L / ARM_LEN)); // ゴムのように伸びて手まで届く
+      const thin = Math.max(0.55, 1 / Math.sqrt(s)); // 伸びた分だけ細く
+      this.armR.m.scale.set(thin, s, thin); this.armR.m.position.y = -0.15 * s;
       this.armR.hand.position.y = -ARM_LEN * s;
     } else {
-      this.armR.p.quaternion.setFromEuler(new THREE.Euler(sw * 0.9, 0, 0.35 + 0.15 * walk));
-      this.armR.m.scale.y = 1; this.armR.m.position.y = -0.15; this.armR.hand.position.y = -ARM_LEN;
+      this.armR.p.quaternion.setFromEuler(new THREE.Euler(sw * 0.9, 0, -0.35 - 0.15 * walk));
+      this.armR.m.scale.set(1, 1, 1); this.armR.m.position.y = -0.15; this.armR.hand.position.y = -ARM_LEN;
     }
 
     // 熱で赤くなり、焦げは残る
