@@ -23,7 +23,10 @@ export class Input {
   down(e) {
     e.preventDefault();
     const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-    if (touch && e.clientX < window.innerWidth * 0.3 && !this.joy) {
+    // 移動スティックの範囲：横画面は左3割、縦画面は左下（両方の親指が画面の下にあるため）
+    const W = window.innerWidth, H = window.innerHeight;
+    const inJoy = W >= H ? e.clientX < W * 0.3 : (e.clientX < W * 0.5 && e.clientY > H * 0.5);
+    if (touch && inJoy && !this.joy) {
       this.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
       this.base.classList.remove('hidden');
       this.base.style.left = e.clientX + 'px'; this.base.style.top = e.clientY + 'px';

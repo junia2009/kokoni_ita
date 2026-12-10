@@ -40,17 +40,3 @@ html, body {
   border-radius: 50%; background: rgba(255,255,255,0.45);
 }
 .hidden { display: none; }
-
-#rotate {
-  position: fixed; inset: 0; display: none;
-  align-items: center; justify-content: center;
-  background: #e9d6bd;
-}
-#rotate .phone {
-  width: 44px; height: 76px; border: 3px solid #3b3128; border-radius: 8px; opacity: 0.6;
-  animation: turn 2.4s ease-in-out infinite;
-}
-@keyframes turn { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
-@media (orientation: portrait) and (pointer: coarse) {
-  #rotate { display: flex; }
-}

@@ -72,10 +72,12 @@ function updateCamera(dt) {
   // 手の位置をゆっくり追う（こする往復で視点が揺れないように）。
   // カメラは手の真後ろに来るので、体の横で作業すれば体に隠れない
   if (holding) cam.handSmooth.lerp(hand.pos, 1 - Math.exp(-1.8 * dt));
-  const pivotTarget = player.pos.clone().add(new THREE.Vector3(0, 1.15 * BODY_SCALE, 0)).lerp(cam.handSmooth.clone().add(new THREE.Vector3(0, 0.1, 0)), hb);
+  // 縦画面では少し先を見て、キャラを画面の下寄りに置く（行く先が見えるように）
+  const pivotTarget = player.pos.clone().add(new THREE.Vector3(0, 1.15 * BODY_SCALE, 0)).addScaledVector(f, view.portrait ? 1.2 : 0).lerp(cam.handSmooth.clone().add(new THREE.Vector3(0, 0.1, 0)), hb);
   cam.pivot.lerp(pivotTarget, 1 - Math.exp(-8 * dt));
   const pitch = cam.pitch * (1 - hb) + 0.8 * hb;
-  const dist = cam.dist * (1 - hb) + 1.6 * hb;
+  const far = view.portrait ? 1.15 : 1;
+  const dist = (cam.dist * (1 - hb) + 1.6 * hb) * far;
   const p = cam.pivot.clone()
     .addScaledVector(f, -dist * Math.cos(pitch))
     .add(new THREE.Vector3(0, dist * Math.sin(pitch), 0));
@@ -256,6 +258,10 @@ function resize() {
   view.w = w; view.h = h;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  // 縦画面は横が狭いので、視野を広げて見える範囲を保つ
+  const portrait = w < h;
+  camera.fov = portrait ? 75 : 55;
+  view.portrait = portrait;
   camera.updateProjectionMatrix();
   fx.setScale(renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
 }
@@ -331,9 +337,8 @@ title.addEventListener('pointerdown', (e) => {
   title.classList.add('gone');
   if (e.pointerType === 'touch') {
     const el = document.documentElement;
-    (el.requestFullscreen?.() ?? Promise.resolve())
-      .then(() => screen.orientation?.lock?.('landscape'))
-      .catch(() => {});
+    // 縦でも横でも遊べる。向きは固定しない
+    el.requestFullscreen?.().catch(() => {});
   }
 });
 
