@@ -1,7 +1,7 @@
 // 主人公：ただの人。法則の例外ではない。
 import * as THREE from 'three';
 import { AMBIENT, heightFalloff, TUNING, GRAVITY } from './physics.js';
-import { groundHeight, SEA_LEVEL, makeBlobShadow } from './world.js';
+import { terrainHeight as groundHeight, SEA_LEVEL, makeBlobShadow, STUMP } from './world.js';
 
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 
@@ -119,6 +119,13 @@ export class Player {
     // 深い海には入れない（いまは）
     if (gNext > SEA_LEVEL - 0.55) { this.pos.x = nx; this.pos.z = nz; }
     else { this.vel.x *= 0.2; this.vel.z *= 0.2; }
+
+    // 切り株にはぶつかる
+    {
+      const dx = this.pos.x - STUMP.x, dz = this.pos.z - STUMP.z;
+      const d = Math.hypot(dx, dz), minD = STUMP.r + 0.25;
+      if (d < minD && d > 1e-5) { this.pos.x = STUMP.x + dx / d * minD; this.pos.z = STUMP.z + dz / d * minD; }
+    }
 
     const up = this.updateHeat(dt, sound);
     const g = groundHeight(this.pos.x, this.pos.z);

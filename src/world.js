@@ -11,13 +11,22 @@ export function shoreRadius(x, z) {
   const a = Math.atan2(z, x);
   return 10 + 0.9 * Math.sin(a * 3 + 0.4) + 0.5 * Math.sin(a * 5 + 1.3) + 0.3 * Math.sin(a * 9);
 }
-export function groundHeight(x, z) {
+// 島の地形だけの高さ（人が歩く面）
+export function terrainHeight(x, z) {
   const r = Math.hypot(x, z);
   const R = shoreRadius(x, z);
   const dune = 0.18 * Math.sin(x * 0.55 + 1) * Math.sin(z * 0.47) * smooth(4, 7, r);
   const land = dune + 0.1 * (1 - smooth(R - 3, R, r));
   const drop = smooth(R - 2.2, R + 2.5, r);
   return land * (1 - drop) - 1.8 * drop;
+}
+
+// 切り株：腰の高さの作業台。物が載る「地面」の一部として扱う
+export const STUMP = { x: 1.0, z: 1.2, r: 0.3, h: 0.55 };
+export function groundHeight(x, z) {
+  const t = terrainHeight(x, z);
+  if (Math.hypot(x - STUMP.x, z - STUMP.z) < STUMP.r) return terrainHeight(STUMP.x, STUMP.z) + STUMP.h;
+  return t;
 }
 
 const SKY_TOP = new THREE.Color('#86aacb');
@@ -58,7 +67,7 @@ export function buildEnvironment(scene) {
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    const y = groundHeight(x, z);
+    const y = terrainHeight(x, z);
     pos.setY(i, y);
   }
   // 三角形ごとに色を揃えてローポリらしく
@@ -171,14 +180,14 @@ export function buildEnvironment(scene) {
       cnp.position.set(0.25 * s + Math.cos(i * 2.1) * 0.35 * s, (3.0 + i * 0.35) * s, Math.sin(i * 2.1) * 0.35 * s);
       t.add(cnp);
     }
-    t.position.set(x, groundHeight(x, z), z);
+    t.position.set(x, terrainHeight(x, z), z);
     deco.add(t);
   };
   tree(-5.5, -3.5, 1.1); tree(-6.5, -1.2, 0.8); tree(4.5, -6, 1.0);
   const rocks = [[3.6, 3.2, 0.5], [4.1, 2.6, 0.3], [-3.5, 4.8, 0.4], [6.8, -1, 0.6], [-1, -7.5, 0.45]];
   for (const [x, z, s] of rocks) {
     const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
-    m.position.set(x, groundHeight(x, z) + s * 0.35, z);
+    m.position.set(x, terrainHeight(x, z) + s * 0.35, z);
     m.rotation.set(Math.random(), Math.random() * 6, Math.random());
     m.scale.y = 0.7;
     deco.add(m);
@@ -188,11 +197,26 @@ export function buildEnvironment(scene) {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (r > shoreRadius(x, z) - 2) continue;
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3 + Math.random() * 0.25, 3), grassMat);
-    m.position.set(x, groundHeight(x, z) + 0.12, z);
+    m.position.set(x, terrainHeight(x, z) + 0.12, z);
     m.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 6, (Math.random() - 0.5) * 0.4);
     deco.add(m);
   }
   scene.add(deco);
+
+  // 切り株
+  const stump = new THREE.Group();
+  const sb = terrainHeight(STUMP.x, STUMP.z);
+  const bark = new THREE.Mesh(new THREE.CylinderGeometry(STUMP.r, STUMP.r * 1.18, STUMP.h + 0.1, 8), trunkMat);
+  bark.position.y = sb + (STUMP.h - 0.1) / 2;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(STUMP.r * 0.97, STUMP.r * 0.97, 0.02, 8),
+    new THREE.MeshLambertMaterial({ color: '#c9a37a', flatShading: true }));
+  top.position.y = sb + STUMP.h - 0.005;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(STUMP.r * 0.45, STUMP.r * 0.52, 8),
+    new THREE.MeshBasicMaterial({ color: '#a9825c' }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = sb + STUMP.h + 0.007;
+  stump.add(bark, top, ring);
+  stump.position.set(STUMP.x, 0, STUMP.z);
+  scene.add(stump);
 
   return { sea, update(t) { sea.material.uniforms.uTime.value = t; } };
 }

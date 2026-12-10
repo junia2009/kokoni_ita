@@ -10,7 +10,7 @@ export const GRAVITY = 9.8;
 export const TUNING = {
   frictionHeat: 36.0,   // 摩擦熱の誇張
   pressForce: 10,      // 指で押し込んだときの押し付け力（押し込み量 1.0 あたり）
-  pressDepth: 0.10,    // この深さ（m）まで押し込むと押し付け力が最大
+  pressDepth: 0.065,   // この深さ（m）まで押し込むと押し付け力が最大
   maxRubSpeed: 6,      // 摩擦熱の計算に使う速度の上限（m/s）
   airSource: 220,      // 燃えている部分が空気を温める量
   airDecay: 1.1,       // 空気の熱が上へ抜けていく速さ
@@ -256,8 +256,9 @@ export class PhysicsWorld {
         if (last) pen.set(o.id, { d: 0, other: o, n: v3(n.x, n.y, n.z), s, t });
         const p = minD - d;
         if (p <= 0) continue;
-        if (Math.abs(n.y) < 0.55 && o.mass < 30) {
-          // 横から当てたら押しのける（重い物ほど動かない）
+        // 横から低い位置で当てたら押しのける（重い物ほど動かない）。
+        // 同じ高さか上からなら、押しのけずに自分が乗り上げる
+        if (Math.abs(n.y) < 0.55 && o.mass < 30 && b.pos.y < o.pos.y - 0.01) {
           const share = clamp(b.mass / (b.mass + o.mass) * 2, 0.15, 0.85);
           o.pos.x -= n.x * p * share; o.pos.z -= n.z * p * share; o.updateEnds();
           b.pos.x += n.x * p * (1 - share); b.pos.y += n.y * p * (1 - share); b.pos.z += n.z * p * (1 - share);

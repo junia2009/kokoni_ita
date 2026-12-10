@@ -1,7 +1,7 @@
 // ここに、いた。 — 最初のプロトタイプ：指で棒をこすって、火をつける
 import * as THREE from 'three';
 import { PhysicsWorld, Body, v3, closestSegSeg } from './physics.js';
-import { buildEnvironment, BodyView, groundHeight, SEA_LEVEL } from './world.js';
+import { buildEnvironment, BodyView, groundHeight, SEA_LEVEL, STUMP } from './world.js';
 import { Effects } from './fx.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
@@ -35,21 +35,23 @@ function addBody(opts) {
 const stick = (x, z, yaw, length = 0.8) =>
   addBody({ mat: 'wood', radius: 0.035, length, pos: v3(x, groundHeight(x, z) + 0.035, z), yaw });
 
-stick(0.15, 1.5, 1.35);
-stick(-0.55, 1.25, 0.25);
+// 切り株（作業台）の上に、誰かが置いていった棒が1本。もう1本は足元に
+const stumpTop = groundHeight(STUMP.x, STUMP.z);
+addBody({ mat: 'wood', radius: 0.035, length: 0.56, pos: v3(STUMP.x + 0.05, stumpTop + 0.035, STUMP.z), yaw: Math.PI / 2 + 0.15 });
+stick(-0.4, 1.9, 0.2);
 // 少し離れたところにも枝や枯れ葉、石
 stick(-3.6, -1.8, 2.2, 0.9);
 stick(-4.4, -2.6, 0.7, 0.7);
 stick(2.6, -2.2, 1.9, 1.0);
 for (let i = 0; i < 9; i++) {
-  const x = 0.75 + (Math.random() - 0.5) * 0.35, z = 1.15 + (Math.random() - 0.5) * 0.35;
+  const x = 0.35 + (Math.random() - 0.5) * 0.3, z = 1.55 + (Math.random() - 0.5) * 0.3;
   addBody({ mat: 'leaf', radius: 0.045, pos: v3(x, groundHeight(x, z) + 0.05 + i * 0.01, z), yaw: Math.random() * 6, mass: 0.003, area: 0.012 });
 }
 addBody({ mat: 'stone', radius: 0.11, pos: v3(1.4, 0.1, 1.9) });
 addBody({ mat: 'stone', radius: 0.09, pos: v3(-1.3, 0.1, 0.6) });
 
 // ---------- カメラ ----------
-const cam = { yaw: 0, yawTarget: 0, pitch: 0.32, pitchTarget: 0.32, dist: 3.6, pivot: new THREE.Vector3(0, 1.2, 2.6), holdBlend: 0 };
+const cam = { yaw: 0, yawTarget: 0, pitch: 0.32, pitchTarget: 0.32, dist: 3.6, pivot: new THREE.Vector3(0, 1.2, 2.6), holdBlend: 0, handSmooth: new THREE.Vector3() };
 const forward = () => new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
 const right = () => new THREE.Vector3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
 
@@ -65,13 +67,15 @@ function updateCamera(dt) {
   cam.holdBlend += ((holding ? 1 : 0) - cam.holdBlend) * (1 - Math.exp(-2.5 * dt));
   const hb = cam.holdBlend * cam.holdBlend * (3 - 2 * cam.holdBlend);
   const f = forward();
-  // 持っている間は、真後ろのまま手元へ寄って少し見下ろす（体は半透明にして手元を隠さない）
-  const pivotTarget = player.pos.clone()
-    .add(new THREE.Vector3(0, 1.15 - 0.85 * hb, 0))
-    .addScaledVector(f, hand.depth * hb);
+  // 持っている間は、真後ろのまま手元へ寄って見下ろす（体は半透明にして手元を隠さない）。
+  // 手が作業台の上にあれば、そのぶん視点も上がって前を向く
+  // 手の位置をゆっくり追う（こする往復で視点が揺れないように）。
+  // カメラは手の真後ろに来るので、体の横で作業すれば体に隠れない
+  if (holding) cam.handSmooth.lerp(hand.pos, 1 - Math.exp(-1.8 * dt));
+  const pivotTarget = player.pos.clone().add(new THREE.Vector3(0, 1.15, 0)).lerp(cam.handSmooth.clone().add(new THREE.Vector3(0, 0.1, 0)), hb);
   cam.pivot.lerp(pivotTarget, 1 - Math.exp(-8 * dt));
-  const pitch = cam.pitch * (1 - hb) + 1.08 * hb;
-  const dist = cam.dist * (1 - hb) + 2.4 * hb;
+  const pitch = cam.pitch * (1 - hb) + 0.8 * hb;
+  const dist = cam.dist * (1 - hb) + 1.9 * hb;
   const p = cam.pivot.clone()
     .addScaledVector(f, -dist * Math.cos(pitch))
     .add(new THREE.Vector3(0, dist * Math.sin(pitch), 0));
@@ -79,13 +83,14 @@ function updateCamera(dt) {
   if (p.y < gmin) p.y = gmin;
   camera.position.copy(p);
   camera.lookAt(cam.pivot);
-  player.setFade(1 - 0.6 * hb);
+  player.setFade(1 - 0.8 * hb);
 }
 
 // ---------- 手 ----------
-// 手は指に追従するただの物体。キャラの前にある「カメラと向き合う面」の上を動く。
-const HAND_DIST = 0.7;
-const hand = { body: null, x: 0, y: 0.5, depth: HAND_DIST, blend: 1, start: new THREE.Vector3(), yawOff: 0, yawFrom: 0, pos: new THREE.Vector3() };
+// 手は指に追従するただの物体。キャラの前の「地面と平行な面」の上を動く（指の上下＝奥と手前）。
+// 高さは決めない。持った物は下にある物に載り、自分の重さで押し付けられる。
+const HOLD_PRESS = 0.05; // 重さで沈み込む深さ（押し付け力の誇張）
+const hand = { body: null, x: 0, z: 0.7, y: 0.5, blend: 1, start: new THREE.Vector3(), yawOff: 0, yawFrom: 0, pos: new THREE.Vector3() };
 let pointerMode = 'none'; // 'hand' | 'camera' | 'none'
 let touchInput = false;
 
@@ -116,18 +121,26 @@ function grab(b, t) {
   hand.body = b;
   const p = v3(); b.segPos(b.segIndex(t), p);
   const rel = new THREE.Vector3(p.x - player.pos.x, 0, p.z - player.pos.z);
-  hand.x = THREE.MathUtils.clamp(rel.dot(right()), -0.7, 0.7);
-  hand.y = THREE.MathUtils.clamp(p.y - player.pos.y + 0.05, -0.1, 1.7);
+  hand.x = THREE.MathUtils.clamp(rel.dot(right()), -0.8, 0.8);
+  hand.z = THREE.MathUtils.clamp(rel.dot(forward()), 0.3, 1.25);
+  hand.y = p.y;
   hand.start.set(p.x, p.y, p.z);
   hand.blend = 0;
-  hand.depth = HAND_DIST;
+  cam.handSmooth.set(player.pos.x, player.pos.y + 0.6, player.pos.z).lerp(new THREE.Vector3(p.x, p.y, p.z), 0.5);
   const r = right();
   hand.yawOff = (Math.cos(b.yaw) * r.x + Math.sin(b.yaw) * r.z) >= 0 ? 0 : Math.PI;
   hand.yawFrom = b.yaw;
 }
 function dropHand(throwIt = true) {
   if (!hand.body) return;
-  world.release(throwIt ? hand.body.vel : null);
+  let v = null;
+  if (throwIt) {
+    // 速く動かしながら離すと、少し上向きに飛んでいく
+    v = { ...hand.body.vel };
+    const hs = Math.hypot(v.x, v.z);
+    if (hs > 1.5) v.y = Math.max(v.y, hs * 0.35);
+  }
+  world.release(v);
   hand.body = null;
 }
 
@@ -144,12 +157,10 @@ const input = new Input(canvas, {
   },
   onMove(dx, dy) {
     if (pointerMode === 'hand' && hand.body) {
-      // 画面上の指の移動量を、手のある面の上の距離に換算する
-      const d = camera.position.distanceTo(hand.pos) || 2.5;
-      const perPx = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / view.h;
-      const k = perPx * (touchInput ? 1.5 : 1.0);
-      hand.x = THREE.MathUtils.clamp(hand.x + dx * k, -0.75, 0.75);
-      hand.y = THREE.MathUtils.clamp(hand.y - dy * k, -0.15, 1.7);
+      // 指の移動量を、地面と平行な面の上の距離に換算する。
+      // スマホの狭い画面でも届くように、画面の大きさに対して大きめに動かす
+      hand.x = THREE.MathUtils.clamp(hand.x + dx * 2.3 / view.w, -0.8, 0.8);
+      hand.z = THREE.MathUtils.clamp(hand.z - dy * 1.4 / view.h, 0.3, 1.25);
     } else if (pointerMode === 'camera') {
       // 画面の大きさに合わせる：横いっぱいなぞると約半周
       const s = Math.min(view.w, view.h * 2);
@@ -163,50 +174,56 @@ const input = new Input(canvas, {
   },
 });
 
+// 持った物を (x, z) に置いたとき、下にある物の上で落ち着く高さ
+const _c1 = v3(), _c2 = v3(), _a = v3(), _b = v3(), _oa = v3(), _ob = v3();
+function restHeight(b, hx, hz, yaw) {
+  const off = (world.hand.grabT - 0.5) * b.length;
+  const cx = hx - Math.cos(yaw) * off, cz = hz - Math.sin(yaw) * off;
+  const ax = Math.cos(yaw) * b.halfLen, az = Math.sin(yaw) * b.halfLen;
+  _a.x = cx - ax; _a.y = 0; _a.z = cz - az;
+  _b.x = cx + ax; _b.y = 0; _b.z = cz + az;
+  // 地面（切り株も含む）
+  let g = -Infinity;
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    g = Math.max(g, groundHeight(_a.x + (_b.x - _a.x) * t, _a.z + (_b.z - _a.z) * t));
+  }
+  let top = g + b.radius - HOLD_PRESS;
+  // ほかの物（軽すぎる枯れ葉には載らず、押しのける）
+  for (const o of world.bodies) {
+    if (o === b || o.mass < 0.05 || o.submerged > 0.5) continue;
+    _oa.x = o.a.x; _oa.y = 0; _oa.z = o.a.z;
+    _ob.x = o.b.x; _ob.y = 0; _ob.z = o.b.z;
+    closestSegSeg(_a, _b, _oa, _ob, _c1, _c2);
+    const d = Math.hypot(_c1.x - _c2.x, _c1.z - _c2.z);
+    const R = b.radius + o.radius;
+    let h;
+    if (d < R * 0.7) h = o.pos.y + Math.sqrt(R * R - d * d) - HOLD_PRESS; // 真上：載って押し付ける
+    else if (d < R + 0.08) h = o.pos.y + R + 0.01;                       // 縁：少し浮かせて乗り越える
+    else continue;
+    top = Math.max(top, h);
+  }
+  return top;
+}
+
 function updateHand(dt) {
   const b = hand.body;
   if (!b) return null;
   const f = forward(), r = right();
-  // 手が地面より下に行きすぎないように（押し込める深さには限りがある）
-  if (hand.blend >= 1) assistDepth(b, f, r, dt);
-  const base = player.pos.clone().addScaledVector(f, hand.depth).addScaledVector(r, hand.x);
-  base.y = 0;
-  const gy = groundHeight(base.x, base.z) - player.pos.y;
-  if (hand.y < gy - 0.15) hand.y = gy - 0.15;
-  const target = base.add(new THREE.Vector3(0, player.pos.y + hand.y, 0));
+  const base = player.pos.clone().addScaledVector(f, hand.z).addScaledVector(r, hand.x);
+  const yawTo = -cam.yaw + hand.yawOff;
   hand.blend = Math.min(1, hand.blend + dt / 0.22);
   const e = hand.blend * hand.blend * (3 - 2 * hand.blend);
-  hand.pos.copy(hand.start).lerp(target, e);
-  world.hand.target.x = hand.pos.x; world.hand.target.y = hand.pos.y; world.hand.target.z = hand.pos.z;
-  const yawTo = -cam.yaw + hand.yawOff;
   let dA = ((yawTo - hand.yawFrom + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   world.hand.yaw = hand.yawFrom + dA * e;
+  // 高さ：上がるときはすぐ、下がるときはゆっくり（物の上を引きずらず、乗り越える）
+  const rest = restHeight(b, base.x, base.z, world.hand.yaw);
+  if (rest > hand.y) hand.y += (rest - hand.y) * Math.min(1, dt * 30);
+  else hand.y = Math.max(rest, hand.y - 2.5 * dt);
+  base.y = hand.y;
+  hand.pos.copy(hand.start).lerp(base, e);
+  world.hand.target.x = hand.pos.x; world.hand.target.y = hand.pos.y; world.hand.target.z = hand.pos.z;
   return hand.pos;
-}
-
-// 手を下ろしている間は、真下あたりにある物の奥行きへ手をそっと寄せる。
-// 指は 2D なので奥行きを合わせにくい。合わせる手間だけを肩代わりし、こするのはプレイヤー。
-const _c1 = v3(), _c2 = v3(), _a = v3(), _b = v3(), _oa = v3(), _ob = v3();
-function assistDepth(b, f, r, dt) {
-  if (hand.y > 0.45) return;
-  // こすっている最中は奥行きを動かさない（熱が一点に溜まるように）
-  if (world.contacts.some(c => c.other)) return;
-  let best = null;
-  const flat = (o, p) => { o.x = p.x; o.y = 0; o.z = p.z; return o; };
-  flat(_a, b.a); flat(_b, b.b);
-  for (const o of world.bodies) {
-    // 寄せる先は棒や石のように重さのある物だけ（枯れ葉には寄せない）
-    if (o === b || o.submerged > 0.5 || o.mass < 0.1) continue;
-    closestSegSeg(_a, _b, flat(_oa, o.a), flat(_ob, o.b), _c1, _c2);
-    const dx = _c2.x - _c1.x, dz = _c2.z - _c1.z;
-    const side = Math.abs(dx * r.x + dz * r.z);
-    const d = dx * f.x + dz * f.z;
-    if (side > 0.06 || Math.abs(d) > 0.45) continue;
-    if (!best || Math.abs(d) < Math.abs(best)) best = d;
-  }
-  if (best === null) return;
-  const target = THREE.MathUtils.clamp(hand.depth + best, 0.35, 1.25);
-  hand.depth += (target - hand.depth) * (1 - Math.exp(-7 * dt));
 }
 
 // 持っている所が熱すぎたら、思わず手を放す
@@ -214,7 +231,7 @@ function checkHandBurn() {
   const b = hand.body;
   if (!b || hand.blend < 1) return;
   const i = b.segIndex(world.hand.grabT);
-  if (b.temp[i] > 150 || b.burning[i]) {
+  if (b.temp[i] > 190 || b.burning[i]) {
     dropHand(false);
     pointerMode = 'none';
     const f = forward();

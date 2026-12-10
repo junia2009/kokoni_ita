@@ -23,7 +23,7 @@ export class Input {
   down(e) {
     e.preventDefault();
     const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-    if (touch && e.clientX < window.innerWidth * 0.38 && !this.joy) {
+    if (touch && e.clientX < window.innerWidth * 0.3 && !this.joy) {
       this.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
       this.base.classList.remove('hidden');
       this.base.style.left = e.clientX + 'px'; this.base.style.top = e.clientY + 'px';
